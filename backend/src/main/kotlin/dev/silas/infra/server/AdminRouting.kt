@@ -10,7 +10,9 @@ import io.ktor.server.http.content.CompressedFileType
 import io.ktor.server.http.content.ETagProvider
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
+import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import java.net.URL
 import java.security.MessageDigest
@@ -33,6 +35,10 @@ context(config: Config)
 fun Application.configureAdminRouting() {
     install(ConditionalHeaders)
     routing {
+        // the console loads its files relative to /admin/, so the path without the slash is sent there
+        get("/admin") {
+            call.respondRedirect("/admin/")
+        }
         // with OpenID Connect the console itself is only handed to signed in users, everybody else is sent to the sign in
         when {
             config.auth.isOidcEnabled() -> authenticate(SESSION_OR_LOGIN_AUTHENTICATION) { adminConsole() }
