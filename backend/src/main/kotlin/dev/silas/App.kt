@@ -21,7 +21,7 @@ object App {
             logger.info { "starting database migration" }
             flyway.migrate()
             logger.info { "authentication enabled: ${auth.isEnabled()}" }
-            embeddedServer(Netty, port = 8080) {
+            embeddedServer(Netty, port = port) {
                 configureAuthentication()
                 configureContentNegotiation()
                 configureWebSockets()

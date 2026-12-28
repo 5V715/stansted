@@ -41,7 +41,7 @@ val defaultLinkRepositoryBehavior: context(Config)
 LinkRepository.() -> Unit = {
     coEvery { getAll() } returns listOf(SomeLink)
 
-    coEvery { findAndHit(any(), any()) } returns SomeLink
+    coEvery { findAndHit(any(), any()) } returns SomeLink.fullUrl
 
     val newLink = slot<LinkRepository.NewLink>()
     coEvery { insert(capture(newLink)) } coAnswers {
@@ -66,6 +66,7 @@ fun testConfig(linkRepositoryBehavior: context(Config) LinkRepository.() -> Unit
         every { json } returns DefaultJsonConfig
 
         every { auth } returns AuthenticationSettings()
+        every { shortLinkLength } returns 6
         every { linkRepository } returns linksRepo
     }
 

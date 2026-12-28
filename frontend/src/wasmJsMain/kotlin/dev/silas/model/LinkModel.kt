@@ -30,17 +30,15 @@ data class NewLink(
     val fullUrl: String,
 )
 
+/** Who is signed in to the console and where to sign in or out, as far as the server offers that. */
 @Serializable
-data class Update(
-    val old: Link? = null,
-    val new: Link? = null,
-    val type: Type,
-) {
-    @Serializable
-    enum class Type {
-        INSERT,
-        UPDATE,
-        DELETE,
-        TRUNCATE,
-    }
-}
+data class SessionInfo(
+    val user: String? = null,
+    val loginUrl: String? = null,
+    val logoutUrl: String? = null,
+)
+
+@Serializable
+data class ApiError(
+    val message: String,
+)
