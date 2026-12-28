@@ -149,6 +149,16 @@ class OidcTest {
         }
 
     @Test
+    fun `admin without the trailing slash leads to the console`() =
+        runWithOidc(AuthenticationSettings()) { _, browser ->
+            val response = browser.get("/admin")
+            assertThat(response.status).isEqualTo(HttpStatusCode.Found)
+            assertThat(response.headers[HttpHeaders.Location]).isEqualTo("/admin/")
+
+            assertThat(browser.get("/admin/").status).isEqualTo(HttpStatusCode.OK)
+        }
+
+    @Test
     fun `short links stay public`() =
         runWithOidc { _, browser ->
             assertThat(browser.get("/short").status).isEqualTo(HttpStatusCode.TemporaryRedirect)
