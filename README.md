@@ -13,6 +13,10 @@ The detail page of a link shows its properties, a summary of who followed it (br
 ![link details](docs/detail-view.png)
 ![hits with their request headers](docs/detail-view-hits.png)
 
+On a narrow window (below 760dp, so phones and small tablets in portrait) the console switches to a phone layout: the list of links first, then a link as a screen of its own with *Overview*, *Visitors* and *Hits* tabs, and a single hit in a sheet. The back button or gesture of the browser returns to the list.
+
+<img src="docs/phone-list.png" width="240" alt="list of links on a phone"> <img src="docs/phone-hits.png" width="240" alt="hits of a link on a phone"> <img src="docs/phone-hit.png" width="240" alt="one hit in a sheet">
+
 ## testing locally
 ``` shell
 ./gradlew :backend:test --tests "dev.silas.AppTest.can start"
