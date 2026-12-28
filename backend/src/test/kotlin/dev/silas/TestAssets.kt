@@ -4,6 +4,7 @@ import dev.silas.Config.AuthenticationSettings
 import dev.silas.api.CreateLinkRequest
 import dev.silas.domain.Link
 import dev.silas.infra.database.LinkRepository
+import dev.silas.infra.geo.GeoLookup
 import dev.silas.infra.server.configureApiRouting
 import dev.silas.infra.server.configureAuthentication
 import dev.silas.infra.server.configureContentNegotiation
@@ -67,6 +68,7 @@ fun testConfig(linkRepositoryBehavior: context(Config) LinkRepository.() -> Unit
 
         every { auth } returns AuthenticationSettings()
         every { shortLinkLength } returns 6
+        every { geoLookup } returns GeoLookup.unavailable()
         every { linkRepository } returns linksRepo
     }
 

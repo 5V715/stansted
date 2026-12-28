@@ -7,6 +7,9 @@ import org.jooq.meta.jaxb.Database
 import org.jooq.meta.jaxb.Generator
 import org.jooq.meta.jaxb.Jdbc
 import org.jooq.meta.jaxb.Target
+import java.net.URI
+import java.time.YearMonth
+import java.util.zip.GZIPInputStream
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -75,6 +78,9 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.flyway.database.postgresql)
     implementation(libs.postgresql)
+
+    // geolocation
+    implementation(libs.maxmind.db)
 
     // logging
     implementation(libs.logback.classic)
@@ -156,8 +162,38 @@ val prepareOtelAgent =
         rename { "opentelemetry-javaagent.jar" }
     }
 
+// -Pgeo builds the image variant that carries the geolocation databases, tagged with a "-geo" suffix
+val withGeoDatabases = providers.gradleProperty("geo").map { it != "false" }.getOrElse(false)
+
+// the DB-IP Lite geolocation databases (CC BY 4.0) are published once a month, they add about 135 MB to the image
+val downloadGeoDatabases =
+    tasks.register("downloadGeoDatabases") {
+        val months = YearMonth.now().let { listOf(it, it.minusMonths(1)) }.map(YearMonth::toString)
+        val target = layout.buildDirectory.dir("geo")
+        val databases = mapOf("dbip-city-lite" to "city.mmdb", "dbip-asn-lite" to "asn.mmdb")
+        inputs.property("month", months.first())
+        outputs.dir(target)
+        doLast {
+            databases.forEach { (name, fileName) ->
+                val file = target.get().asFile.resolve(fileName)
+                // early in a month the new edition may not be out yet, the one of the previous month is used then
+                val downloaded =
+                    months.any { month ->
+                        runCatching {
+                            URI("https://download.db-ip.com/free/$name-$month.mmdb.gz").toURL().openStream().use { input ->
+                                GZIPInputStream(input).use { unzipped -> file.outputStream().use { unzipped.copyTo(it) } }
+                            }
+                            logger.lifecycle("$name $month -> $file")
+                        }.isSuccess
+                    }
+                if (!downloaded) throw GradleException("could not download $name for ${months.joinToString(" or ")}")
+            }
+        }
+    }
+
 tasks.matching { it.name.startsWith("jib") }.configureEach {
     dependsOn(prepareOtelAgent)
+    if (withGeoDatabases) dependsOn(downloadGeoDatabases)
 }
 
 tasks.test {
@@ -192,10 +228,11 @@ jib {
     }
     to {
         image = "ghcr.io/5v715/stansted"
+        val suffix = if (withGeoDatabases) "-geo" else ""
         tags =
             when (val versionString = version.toString()) {
-                "unspecified" -> setOf("latest")
-                else -> setOf("latest", versionString)
+                "unspecified" -> setOf("latest$suffix")
+                else -> setOf("latest$suffix", "$versionString$suffix")
             }
     }
     extraDirectories {
@@ -203,6 +240,12 @@ jib {
             path {
                 setFrom(layout.buildDirectory.dir("container"))
                 into = "/data"
+            }
+            if (withGeoDatabases) {
+                path {
+                    setFrom(layout.buildDirectory.dir("geo"))
+                    into = "/data/geo"
+                }
             }
         }
     }

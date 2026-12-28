@@ -38,7 +38,7 @@ fun Application.configureApiRouting() {
                     null -> {
                         when (val link = createLink(request)) {
                             null -> call.respond(HttpStatusCode.Conflict, ErrorResponse("short url is already taken"))
-                            else -> call.respond(HttpStatusCode.Accepted, link.toResponse())
+                            else -> call.respond(HttpStatusCode.Accepted, link.toResponse(config.geoLookup))
                         }
                     }
 
@@ -48,7 +48,7 @@ fun Application.configureApiRouting() {
                 }
             }
             get("/") {
-                call.respond(config.linkRepository.getAll().map { it.toResponse() })
+                call.respond(config.linkRepository.getAll().map { it.toResponse(config.geoLookup) })
             }
         }
         get("/{shortUrl}") {

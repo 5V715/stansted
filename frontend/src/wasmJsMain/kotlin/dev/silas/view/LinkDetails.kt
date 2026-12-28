@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import dev.silas.model.Hit
 import dev.silas.model.HitInfo
 import dev.silas.model.Link
+import dev.silas.model.Location
 import dev.silas.model.ranked
 import dev.silas.util.formatTimestamp
 import dev.silas.util.relativeTime
@@ -77,7 +78,7 @@ fun LinkDetailsView(
             }
             item(key = "link") { LinkCard(link, shortLink, infos) }
             if (link.hits.isNotEmpty()) {
-                item(key = "visitors") { VisitorsCard(infos) }
+                item(key = "visitors") { VisitorsCard(link.hits, infos) }
             }
             item(key = "hits-title") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -142,17 +143,43 @@ private fun uniqueVisitors(infos: List<HitInfo>): String? =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VisitorsCard(infos: List<HitInfo>) {
+private fun VisitorsCard(
+    hits: List<Hit>,
+    infos: List<HitInfo>,
+) {
+    val locations = remember(hits) { hits.mapNotNull { it.location } }
+    val uriHandler = LocalUriHandler.current
     Section("Visitors") {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(32.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            if (locations.isNotEmpty()) {
+                val countryCodes = locations.mapNotNull { location -> location.country?.let { it to location.countryCode } }.toMap()
+                Breakdown("Countries", hits.map { it.location?.country ?: "Unknown" }.ranked(limit = 8), hits.size) {
+                    Flag(countryCodes[it])
+                }
+                if (locations.any { it.city != null }) {
+                    Breakdown("Cities", hits.map { it.location?.place ?: "Unknown" }.ranked(), hits.size)
+                }
+                if (locations.any { it.network != null }) {
+                    Breakdown("Networks", hits.map { it.location?.network ?: "Unknown" }.ranked(), hits.size)
+                }
+            }
             Breakdown("Browsers", infos.map { it.userAgent.browser }.ranked(), infos.size)
             Breakdown("Operating systems", infos.map { it.userAgent.os }.ranked(), infos.size)
             Breakdown("Devices", infos.map { it.userAgent.device.label }.ranked(), infos.size)
             Breakdown("Referrers", infos.map { it.referrer ?: "Direct" }.ranked(), infos.size)
             Breakdown("Languages", infos.map { it.language ?: "Unknown" }.ranked(), infos.size)
+        }
+        if (locations.isNotEmpty()) {
+            // the attribution the CC BY licence of the database asks for
+            Text(
+                "IP Geolocation by DB-IP",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { uriHandler.openUri("https://db-ip.com") },
+            )
         }
     }
 }
@@ -163,12 +190,14 @@ private fun Breakdown(
     title: String,
     ranking: List<Pair<String, Int>>,
     total: Int,
+    leading: @Composable (String) -> Unit = {},
 ) {
     Column(modifier = Modifier.width(breakdownWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ranking.forEach { (value, count) ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    leading(value)
                     Text(
                         value,
                         style = MaterialTheme.typography.bodyMedium,
@@ -215,15 +244,18 @@ private fun HitCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Flag(hit.location?.countryCode)
                 Text(formatTimestamp(hit.createdAt), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    relativeTime(hit.createdAt),
+                    listOfNotNull(hit.location?.place, relativeTime(hit.createdAt)).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    if (expanded) "Hide headers" else "${hit.data.size} headers",
+                    if (expanded) "Hide details" else "Details",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -234,6 +266,7 @@ private fun HitCard(
                 Pill(info.userAgent.device.label)
                 Pill(info.referrer?.let { "via $it" } ?: "Direct")
                 info.address?.let { Pill(it) }
+                hit.location?.network?.let { Pill(it) }
                 info.language?.let { Pill(it) }
             }
         }
@@ -243,12 +276,42 @@ private fun HitCard(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                hit.location?.let { location ->
+                    GroupTitle("Location")
+                    LocationProperties(location, info.address)
+                    GroupTitle("Request headers")
+                }
                 hit.data.entries.sortedBy { it.key.lowercase() }.forEach { (name, values) ->
                     Property(name, values.joinToString("\n"), monospace = true)
                 }
             }
         }
     }
+}
+
+/** What the geolocation databases say about the address of a hit. */
+@Composable
+private fun LocationProperties(
+    location: Location,
+    address: String?,
+) {
+    location.country?.let { country ->
+        Property("Country", listOfNotNull(country, location.countryCode?.let { "($it)" }).joinToString(" "), location.continent)
+    }
+    location.region?.let { Property("Region", it) }
+    location.city?.let { Property("City", it, "estimated from the address") }
+    val latitude = location.latitude
+    val longitude = location.longitude
+    if (latitude != null && longitude != null) {
+        Property("Coordinates", "$latitude, $longitude", "centre of the estimated area, not the visitor's position", monospace = true)
+    }
+    location.network?.let { Property("Network", it, location.asn?.let { asn -> "AS$asn" }) }
+    address?.let { Property("Address", it, monospace = true) }
+}
+
+@Composable
+private fun GroupTitle(title: String) {
+    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** A titled card that groups related properties. */

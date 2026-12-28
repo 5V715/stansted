@@ -38,6 +38,7 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.compose.resources)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(project.dependencies.platform(libs.ktor.bom))
@@ -50,8 +51,17 @@ kotlin {
     }
 }
 
+// the country flags in composeResources/drawable are the 3x2 set of https://gitlab.com/catamphetamine/country-flag-icons (MIT)
+compose.resources {
+    packageOfResClass = "dev.silas.resources"
+    generateResClass = always
+}
+
 ktlint {
     version.set(libs.versions.ktlint)
+    filter {
+        exclude { it.file.path.contains("generated") }
+    }
 }
 
 val distribution = tasks.named("wasmJsBrowserDistribution")
@@ -61,7 +71,7 @@ val gzipDist =
     tasks.register("gzipDist") {
         val source = files(distribution)
         val target = layout.buildDirectory.dir("gzip")
-        val compressible = setOf("wasm", "js", "html", "css", "map", "txt")
+        val compressible = setOf("wasm", "js", "html", "css", "map", "txt", "svg")
         inputs.files(source)
         outputs.dir(target)
         doLast {
