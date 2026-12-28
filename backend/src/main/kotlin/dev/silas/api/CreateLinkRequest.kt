@@ -14,6 +14,14 @@ data class ErrorResponse(
     val message: String,
 )
 
+/** Answer of `/admin/session`. */
+@Serializable
+data class SessionResponse(
+    val user: String? = null,
+    val loginUrl: String? = null,
+    val logoutUrl: String? = null,
+)
+
 private const val MAX_FULL_URL_LENGTH = 2048
 private val shortUrlPattern = Regex("[A-Za-z0-9_-]{1,20}")
 

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.silas.model.NewLink
 import dev.silas.util.copyToClipboard
+import dev.silas.util.navigateTo
 import dev.silas.util.pageOrigin
 import dev.silas.view.CreateLinkView
 import dev.silas.view.EmptyState
@@ -72,6 +73,8 @@ fun MainView(dependencies: Dependencies) {
                 }
             },
             modifier = modifier,
+            user = store.session?.user,
+            onSignOut = store.session?.logoutUrl?.let { logoutUrl -> { navigateTo(logoutUrl) } },
         )
     }
     val details: @Composable () -> Unit = {

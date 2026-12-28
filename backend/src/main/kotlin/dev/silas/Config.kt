@@ -4,6 +4,10 @@ import com.sksamuel.hoplite.ConfigLoaderBuilder
 import com.sksamuel.hoplite.sources.EnvironmentVariablesPropertySource
 import com.sksamuel.hoplite.sources.SystemPropertiesPropertySource
 import dev.silas.infra.database.LinkRepository
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.java.Java
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import io.r2dbc.pool.ConnectionPool
@@ -52,6 +56,8 @@ fun loadConfig(
  * Hoplite itself nests on a single underscore, so `__` becomes `_` and the underscores inside a name are dropped.
  */
 private fun String.toHoplitePath(): String = split("__").joinToString("_") { it.replace("_", "") }
+
+const val OIDC_CALLBACK_PATH = "/admin/login/callback"
 
 interface DatabaseMigration {
     val flyway: Flyway
@@ -176,6 +182,15 @@ data class Config(
         }
     }
 
+    /** Talks to the OpenID Connect provider (discovery, token exchange, userinfo). */
+    val oidcHttpClient: HttpClient by lazy {
+        HttpClient(Java) {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+        }
+    }
+
     override val linkRepository: LinkRepository by lazy {
         LinkRepository()
     }
@@ -183,7 +198,27 @@ data class Config(
     data class AuthenticationSettings(
         val username: String = "stansted",
         val password: String? = null,
+        val oidc: OidcSettings? = null,
     ) {
+        /** Basic auth, meant for scripts that talk to the api. */
         fun isEnabled(): Boolean = password != null
+
+        fun isOidcEnabled(): Boolean = oidc != null
+    }
+
+    /** Sign in to the admin console through an OpenID Connect provider such as Authelia. */
+    data class OidcSettings(
+        /** Base url of the provider, `<issuer>/.well-known/openid-configuration` has to exist. */
+        val issuer: String,
+        val clientId: String,
+        val clientSecret: String,
+        /** Url this service is reached at by browsers, e.g. `https://l.example.org`. The redirect uri is derived from it. */
+        val publicUrl: String,
+        val scopes: List<String> = listOf("openid", "profile", "email"),
+        /** `preferred_username`s that may sign in. Empty: everybody the provider lets through. */
+        val allowedUsers: List<String> = emptyList(),
+        val sessionHours: Long = 12,
+    ) {
+        val redirectUri: String = "${publicUrl.trimEnd('/')}$OIDC_CALLBACK_PATH"
     }
 }

@@ -47,4 +47,30 @@ class ConfigTest {
 
         assertThat(config.postgres.port).isEqualTo(7654)
     }
+
+    @Test
+    fun `oidc is configured through the environment`() {
+        val config =
+            loadConfig(
+                systemProperties = { emptyMap() },
+                environment = {
+                    mapOf(
+                        "AUTH__OIDC__ISSUER" to "https://auth.example.org",
+                        "AUTH__OIDC__CLIENT_ID" to "stansted",
+                        "AUTH__OIDC__CLIENT_SECRET" to "secret",
+                        "AUTH__OIDC__PUBLIC_URL" to "https://l.example.org/",
+                        "AUTH__OIDC__ALLOWED_USERS" to "silas,admin",
+                    )
+                },
+            )
+
+        val oidc = config.auth.oidc!!
+        assertThat(config.auth.isOidcEnabled()).isTrue()
+        assertThat(oidc.issuer).isEqualTo("https://auth.example.org")
+        assertThat(oidc.clientId).isEqualTo("stansted")
+        assertThat(oidc.redirectUri).isEqualTo("https://l.example.org/admin/login/callback")
+        assertThat(oidc.allowedUsers).isEqualTo(listOf("silas", "admin"))
+        assertThat(oidc.scopes).isEqualTo(listOf("openid", "profile", "email"))
+        assertThat(oidc.sessionHours).isEqualTo(12L)
+    }
 }
