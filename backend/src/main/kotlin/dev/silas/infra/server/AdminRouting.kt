@@ -1,13 +1,16 @@
 package dev.silas.infra.server
 
+import dev.silas.Config
 import io.ktor.http.CacheControl
 import io.ktor.http.content.EntityTagVersion
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
+import io.ktor.server.auth.authenticate
 import io.ktor.server.http.content.CompressedFileType
 import io.ktor.server.http.content.ETagProvider
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.routing
 import java.net.URL
 import java.security.MessageDigest
@@ -26,21 +29,30 @@ private val contentHashedFile = Regex("""[0-9a-f]{16,}\.wasm(\.gz)?""")
  * - content hashed files are cached by the browser for good,
  * - everything else is revalidated with an etag and answered with `304 Not Modified`.
  */
+context(config: Config)
 fun Application.configureAdminRouting() {
     install(ConditionalHeaders)
     routing {
-        staticResources("/admin", "static") {
-            preCompressed(CompressedFileType.GZIP)
-            etag(CachedSha256ETagProvider)
-            cacheControl { resource ->
-                when {
-                    contentHashedFile.matches(resource.path.substringAfterLast('/')) -> {
-                        listOf(CacheControl.MaxAge(maxAgeSeconds = ONE_YEAR_IN_SECONDS, visibility = CacheControl.Visibility.Public))
-                    }
+        // with OpenID Connect the console itself is only handed to signed in users, everybody else is sent to the sign in
+        when {
+            config.auth.isOidcEnabled() -> authenticate(SESSION_OR_LOGIN_AUTHENTICATION) { adminConsole() }
+            else -> adminConsole()
+        }
+    }
+}
 
-                    else -> {
-                        listOf(CacheControl.NoCache(visibility = null))
-                    }
+private fun Route.adminConsole() {
+    staticResources("/admin", "static") {
+        preCompressed(CompressedFileType.GZIP)
+        etag(CachedSha256ETagProvider)
+        cacheControl { resource ->
+            when {
+                contentHashedFile.matches(resource.path.substringAfterLast('/')) -> {
+                    listOf(CacheControl.MaxAge(maxAgeSeconds = ONE_YEAR_IN_SECONDS, visibility = CacheControl.Visibility.Public))
+                }
+
+                else -> {
+                    listOf(CacheControl.NoCache(visibility = null))
                 }
             }
         }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +36,8 @@ fun LinkList(
     onCreate: () -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
+    user: String? = null,
+    onSignOut: (() -> Unit)? = null,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) {
         Column(Modifier.fillMaxSize()) {
@@ -58,11 +61,31 @@ fun LinkList(
                 modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
             )
             LazyColumn(
+                modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(links, key = { it.id }) { link ->
                     LinkRow(link, selected = link.id == selectedId, onClick = { onSelect(link) })
+                }
+            }
+            if (user != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Signed in as $user",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onSignOut != null) {
+                        TextButton(onClick = onSignOut) { Text("Sign out") }
+                    }
                 }
             }
         }

@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.silas.model.Link
 import dev.silas.model.NewLink
+import dev.silas.model.SessionInfo
+import dev.silas.util.navigateTo
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.webSocket
 import kotlinx.browser.window
@@ -24,6 +26,10 @@ class LinksStore(
     var loaded by mutableStateOf(false)
         private set
 
+    /** `null` until the server told, and for servers that have no sign in. */
+    var session by mutableStateOf<SessionInfo?>(null)
+        private set
+
     suspend fun refresh() {
         links = api.getAllLink()
         loaded = true
@@ -39,6 +45,7 @@ class LinksStore(
         var failures = 0
         while (true) {
             try {
+                session = api.session()
                 refresh()
                 httpClient.webSocket(updateUrl()) {
                     failures = 0
@@ -52,6 +59,13 @@ class LinksStore(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ApiException) {
+                // the session is missing or ran out: off to the sign in, if the server has one
+                val loginUrl = session?.loginUrl
+                when {
+                    e.isUnauthorized && loginUrl != null -> navigateTo(loginUrl)
+                    failures == 0 -> notification.notifyFailure(e.message)
+                }
             } catch (_: Exception) {
                 if (failures == 0) notification.notifyNoInternet()
             }
