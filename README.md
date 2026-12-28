@@ -18,11 +18,22 @@ the frontend resides at http://localhost:8080/admin/
 
 the api resides in the root path (GET|POST)http://localhost:8080/
 
+| request | result |
+|---|---|
+| `POST /` `{"fullUrl": "https://…", "shortUrl": "optional"}` | `202` with the created link, `400` if the request is invalid, `409` if the short url is taken |
+| `GET /` | all links with their hits, newest first |
+| `GET /{shortUrl}` | records the hit and answers `307` to the full url, `404` if unknown |
+| `GET /metrics` | prometheus metrics |
+| `WS /update` | a message whenever a link or hit changes (`{"type": "INSERT", "table": "hits", "id": "<link id>"}`) |
+
+`fullUrl` has to be an absolute `http(s)` url, a custom `shortUrl` may be 1 to 20 characters of `a-z A-Z 0-9 - _`.
+The request headers of every hit are stored, except `Cookie`, `Authorization` and `Proxy-Authorization`.
+
 ## configuration
 the configuration uses [hoplite](https://github.com/sksamuel/hoplite) and resides in the [Config](backend/src/main/kotlin/dev/silas/Config.kt) class. 
 
 All defaults there can be overridden using environment variables that match the properties path of this class separated by 2 underscores `__` (words inside a name may be separated by a single underscore, e.g. `POSTGRES__POOL_SIZE`).
-e.g. enabling basic auth (by setting the password) would be `AUTH__PASSWORD=mypass`
+e.g. enabling basic auth (by setting the password) would be `AUTH__PASSWORD=mypass`, the port is changed with `PORT=9090`
 
 
 ## building

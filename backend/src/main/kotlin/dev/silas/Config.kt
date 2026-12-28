@@ -11,14 +11,24 @@ import io.r2dbc.pool.ConnectionPoolConfiguration
 import io.r2dbc.postgresql.PostgresqlConnectionConfiguration
 import io.r2dbc.postgresql.PostgresqlConnectionFactory
 import io.r2dbc.postgresql.api.Notification
+import io.r2dbc.postgresql.api.PostgresqlConnection
 import io.r2dbc.postgresql.api.PostgresqlResult
-import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.serialization.json.Json
 import org.flywaydb.core.Flyway
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
+import reactor.core.publisher.Flux
 import java.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Loads the [Config]: defaults, overridden by environment variables (`AUTH__PASSWORD`),
@@ -64,6 +74,7 @@ interface PrometheusMeterRegistryAccess {
 }
 
 data class Config(
+    val port: Int = 8080,
     val postgres: DatabaseSettings = DatabaseSettings(),
     val auth: AuthenticationSettings = AuthenticationSettings(),
     val shortLinkLength: Int = 6,
@@ -74,7 +85,6 @@ data class Config(
     PrometheusMeterRegistryAccess {
     override val flyway: Flyway by lazy {
         with(postgres) {
-            println(jdbcUrl)
             Flyway
                 .configure()
                 .dataSource(
@@ -105,25 +115,39 @@ data class Config(
             val configuration =
                 ConnectionPoolConfiguration
                     .builder(connectionFactory)
-                    .maxIdleTime(Duration.ofMillis(1000))
+                    .maxIdleTime(Duration.ofMinutes(10))
                     .maxSize(poolSize)
                     .build()
             ConnectionPool(configuration)
         }
     }
 
-    val eventNotification =
-        connectionFactory
-            .create()
-            .flatMapMany { connection ->
-                connection
-                    .createStatement("LISTEN link_event_notification")
-                    .execute()
-                    .flatMap(PostgresqlResult::getRowsUpdated)
-                    .thenMany(connection.notifications.mapNotNull(Notification::getParameter))
-                    .cast(String::class.java)
-            }.asFlow()
-            .buffer(1)
+    private val notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Change notifications published by the database triggers.
+     *
+     * All subscribers share a single `LISTEN` connection. It is opened with the first subscriber,
+     * closed shortly after the last one left and re-established when it breaks.
+     */
+    val eventNotification: SharedFlow<String> by lazy {
+        Flux
+            .usingWhen(
+                connectionFactory.create(),
+                { connection ->
+                    connection
+                        .createStatement("LISTEN link_event_notification")
+                        .execute()
+                        .flatMap(PostgresqlResult::getRowsUpdated)
+                        .thenMany(connection.notifications.mapNotNull<String>(Notification::getParameter))
+                },
+                PostgresqlConnection::close,
+            ).asFlow()
+            .retryWhen { _, attempt ->
+                delay(minOf(attempt + 1, 30).seconds)
+                true
+            }.shareIn(notificationScope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000))
+    }
 
     override val dslContext by lazy {
         DSL.using(connectionPool)
@@ -131,7 +155,6 @@ data class Config(
 
     override val json: Json by lazy {
         Json {
-            prettyPrint = true
             isLenient = true
         }
     }

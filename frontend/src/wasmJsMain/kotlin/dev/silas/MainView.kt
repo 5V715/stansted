@@ -22,56 +22,38 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.silas.model.Link
 import dev.silas.model.NewLink
-import dev.silas.model.Update
 import dev.silas.view.CustomTextField
-import dev.silas.ws.tryWss
-import io.ktor.websocket.Frame
-import io.ktor.websocket.readText
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-sealed class DetailElement {
+sealed interface DetailElement {
     data class LinkElement(
-        val link: Link,
-    ) : DetailElement()
+        val id: String,
+    ) : DetailElement
 
-    object CreateElement : DetailElement()
+    data object CreateElement : DetailElement
 }
 
 @Composable
 fun MainView(dependencies: Dependencies) {
-    var links by remember { mutableStateOf(emptyList<Link>()) }
+    val store = dependencies.linksStore
+    val scope = rememberCoroutineScope()
     var selectedElement by remember { mutableStateOf<DetailElement?>(null) }
 
-    LaunchedEffect(true) {
-        links = dependencies.linksApi.getAllLink()
-        dependencies.httpClient.tryWss("/update") {
-            while (true) {
-                delay(500L)
-                when (val incoming = incoming.receive()) {
-                    is Frame.Text -> {
-                        val update = dependencies.json.decodeFromString<Update>(incoming.readText())
-                        println(update)
-                        links = dependencies.linksApi.getAllLink()
-                    }
-
-                    else -> {
-                        println("got $incoming")
-                    }
-                }
-            }
-        }
+    LaunchedEffect(store) {
+        store.sync()
     }
 
     Row(Modifier.fillMaxSize()) {
@@ -81,10 +63,10 @@ fun MainView(dependencies: Dependencies) {
                 .fillMaxHeight()
                 .background(color = Color.LightGray),
         ) {
-            LinkList(links, selectedElement, {
+            LinkList(store.links, selectedElement, {
                 dependencies.notification.notifyReloading()
-                dependencies.ioScope.launch {
-                    links = dependencies.linksApi.getAllLink()
+                scope.launch {
+                    runCatching { store.refresh() }.onFailure { dependencies.notification.notifyNoInternet() }
                 }
             }) {
                 selectedElement = it
@@ -94,43 +76,26 @@ fun MainView(dependencies: Dependencies) {
         Spacer(modifier = Modifier.width(1.dp).fillMaxHeight())
 
         Box(Modifier.fillMaxHeight()) {
-            selectedElement?.let {
-                when (it) {
-                    is DetailElement.LinkElement -> {
-                        LinkDetailsView(it.link)
-                    }
+            when (val selected = selectedElement) {
+                // looked up by id, so the details follow every reload of the list
+                is DetailElement.LinkElement -> {
+                    store.links.firstOrNull { it.id == selected.id }?.let { LinkDetailsView(it) }
+                }
 
-                    DetailElement.CreateElement -> {
-                        CreateLinkDetailsView { fullUrl, shortUrl ->
-                            val newLink =
-                                when (shortUrl.isNotBlank()) {
-                                    true -> NewLink(shortUrl, fullUrl)
-                                    else -> NewLink(null, fullUrl)
-                                }
-                            dependencies.ioScope.launch {
-                                val response =
-                                    dependencies
-                                        .linksApi
-                                        .createLink(newLink)
-                                val all =
-                                    dependencies
-                                        .linksApi
-                                        .getAllLink()
-                                links = all
-                                when (
-                                    val created =
-                                        all.firstOrNull { found ->
-                                            found.id == response.id
-                                        }
-                                ) {
-                                    is Link -> {
-                                        selectedElement = DetailElement.LinkElement(created)
-                                    }
-                                }
+                DetailElement.CreateElement -> {
+                    CreateLinkDetailsView { fullUrl, shortUrl ->
+                        scope.launch {
+                            try {
+                                val created = store.create(NewLink(shortUrl.ifBlank { null }, fullUrl))
+                                selectedElement = DetailElement.LinkElement(created.id)
+                            } catch (e: ApiException) {
+                                dependencies.notification.notifyFailure(e.message)
                             }
                         }
                     }
                 }
+
+                null -> {}
             }
         }
     }
@@ -166,30 +131,15 @@ fun LinkView(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = { elementSelected(DetailElement.LinkElement(link)) })
+                .clickable(onClick = { elementSelected(DetailElement.LinkElement(link.id)) })
                 .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column {
             Text(
                 text = link.shortUrl,
-                style =
-                    when (selectedElement) {
-                        is DetailElement.LinkElement -> {
-                            when (link.shortUrl == selectedElement.link.shortUrl) {
-                                true -> MaterialTheme.typography.body1
-                                else -> MaterialTheme.typography.body1
-                            }
-                        }
-
-                        DetailElement.CreateElement -> {
-                            MaterialTheme.typography.body1
-                        }
-
-                        else -> {
-                            MaterialTheme.typography.body1
-                        }
-                    },
+                style = MaterialTheme.typography.body1,
+                fontWeight = if (selectedElement == DetailElement.LinkElement(link.id)) FontWeight.Bold else null,
             )
 
             Text(text = link.fullUrl, style = TextStyle(color = Color.DarkGray, fontSize = 14.sp))
@@ -258,8 +208,8 @@ fun LinkDetailsView(link: Link) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CreateLinkDetailsView(create: (String, String) -> Unit) {
-    var fullUrl by mutableStateOf(TextFieldValue(""))
-    var shortUrl by mutableStateOf(TextFieldValue(""))
+    var fullUrl by remember { mutableStateOf(TextFieldValue("")) }
+    var shortUrl by remember { mutableStateOf(TextFieldValue("")) }
 
     LazyColumn(
         modifier = Modifier.padding(16.dp).fillMaxWidth(),

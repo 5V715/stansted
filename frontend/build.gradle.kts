@@ -1,3 +1,5 @@
+import java.util.zip.GZIPOutputStream
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
@@ -44,12 +46,40 @@ ktlint {
     version.set(libs.versions.ktlint)
 }
 
+val distribution = tasks.named("wasmJsBrowserDistribution")
+
+// gzip variants of the bundle: the backend serves them as they are instead of compressing megabytes of wasm per request
+val gzipDist =
+    tasks.register("gzipDist") {
+        val source = files(distribution)
+        val target = layout.buildDirectory.dir("gzip")
+        val compressible = setOf("wasm", "js", "html", "css", "map", "txt")
+        inputs.files(source)
+        outputs.dir(target)
+        doLast {
+            val targetDir = target.get().asFile
+            targetDir.deleteRecursively()
+            source.asFileTree.visit {
+                if (!isDirectory && file.extension in compressible) {
+                    val gzipped = targetDir.resolve("$path.gz")
+                    gzipped.parentFile.mkdirs()
+                    GZIPOutputStream(gzipped.outputStream()).use { output ->
+                        file.inputStream().use { input -> input.copyTo(output) }
+                    }
+                }
+            }
+        }
+    }
+
 // the production bundle is handed to the backend as a jar that serves it from /static
 val bundle =
     tasks.register<Jar>("bundleDist") {
         archiveBaseName.set("frontend")
         destinationDirectory.set(layout.buildDirectory.dir("jar"))
-        from(tasks.named("wasmJsBrowserDistribution")) {
+        from(distribution) {
+            into("static")
+        }
+        from(gzipDist) {
             into("static")
         }
     }

@@ -59,6 +59,7 @@ dependencies {
     implementation(libs.ktor.server.auth)
     implementation(libs.ktor.server.websockets)
     implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.server.conditional.headers)
     implementation(libs.ktor.serialization.kotlinx.json)
 
     // config

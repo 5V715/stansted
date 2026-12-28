@@ -3,15 +3,14 @@ package dev.silas
 import dev.silas.model.Link
 import dev.silas.model.NewLink
 import io.ktor.client.HttpClient
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
 
 interface Dependencies {
-    val ioScope: CoroutineScope
     val localization: Localization
     val notification: Notification
     val httpClient: HttpClient
     val linksApi: LinksApi
+    val linksStore: LinksStore
     val json: Json
 }
 
@@ -20,6 +19,11 @@ interface LinksApi {
 
     suspend fun createLink(newLink: NewLink): Link
 }
+
+/** The server refused a request, [message] says why. */
+class ApiException(
+    override val message: String,
+) : RuntimeException(message)
 
 interface Localization {
     val reloading: String
@@ -34,6 +38,8 @@ interface Notification {
     fun notifyNoInternet()
 
     fun notifyReloading()
+
+    fun notifyFailure(message: String)
 }
 
 abstract class PopupNotification(
@@ -46,4 +52,6 @@ abstract class PopupNotification(
     override fun notifyNoInternet() = showPopUpMessage(localization.noInternet)
 
     override fun notifyReloading() = showPopUpMessage(localization.reloading)
+
+    override fun notifyFailure(message: String) = showPopUpMessage(message)
 }

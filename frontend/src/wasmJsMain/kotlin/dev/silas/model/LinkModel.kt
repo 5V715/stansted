@@ -31,16 +31,6 @@ data class NewLink(
 )
 
 @Serializable
-data class Update(
-    val old: Link? = null,
-    val new: Link? = null,
-    val type: Type,
-) {
-    @Serializable
-    enum class Type {
-        INSERT,
-        UPDATE,
-        DELETE,
-        TRUNCATE,
-    }
-}
+data class ApiError(
+    val message: String,
+)
