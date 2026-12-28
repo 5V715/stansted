@@ -2,6 +2,7 @@ package dev.silas
 
 import dev.silas.model.Hit
 import dev.silas.model.HitInfo
+import dev.silas.model.Location
 import dev.silas.model.UserAgent
 import dev.silas.model.UserAgent.Device
 import dev.silas.model.header
@@ -78,5 +79,13 @@ class HitInfoTest {
     @Test
     fun ranksByFrequency() {
         assertEquals(listOf("a" to 3, "b" to 2), listOf("a", "b", "a", "c", "b", "a").ranked(limit = 2))
+    }
+
+    @Test
+    fun namesThePlaceAsFarAsItIsKnown() {
+        assertEquals("Berlin, Germany", Location(countryCode = "DE", country = "Germany", city = "Berlin").place)
+        assertEquals("Germany", Location(countryCode = "DE", country = "Germany").place)
+        assertEquals("DE", Location(countryCode = "DE").place)
+        assertNull(Location(network = "Bredband2 AB").place)
     }
 }

@@ -7,6 +7,9 @@ import org.jooq.meta.jaxb.Database
 import org.jooq.meta.jaxb.Generator
 import org.jooq.meta.jaxb.Jdbc
 import org.jooq.meta.jaxb.Target
+import java.net.URI
+import java.time.YearMonth
+import java.util.zip.GZIPInputStream
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -75,6 +78,9 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.flyway.database.postgresql)
     implementation(libs.postgresql)
+
+    // geolocation
+    implementation(libs.maxmind.db)
 
     // logging
     implementation(libs.logback.classic)
@@ -156,8 +162,34 @@ val prepareOtelAgent =
         rename { "opentelemetry-javaagent.jar" }
     }
 
+// the DB-IP Lite geolocation databases (CC BY 4.0) are put into the image, they are published once a month
+val downloadGeoDatabases =
+    tasks.register("downloadGeoDatabases") {
+        val months = YearMonth.now().let { listOf(it, it.minusMonths(1)) }.map(YearMonth::toString)
+        val target = layout.buildDirectory.dir("container/geo")
+        val databases = mapOf("dbip-city-lite" to "city.mmdb", "dbip-asn-lite" to "asn.mmdb")
+        inputs.property("month", months.first())
+        outputs.dir(target)
+        doLast {
+            databases.forEach { (name, fileName) ->
+                val file = target.get().asFile.resolve(fileName)
+                // early in a month the new edition may not be out yet, the one of the previous month is used then
+                val downloaded =
+                    months.any { month ->
+                        runCatching {
+                            URI("https://download.db-ip.com/free/$name-$month.mmdb.gz").toURL().openStream().use { input ->
+                                GZIPInputStream(input).use { unzipped -> file.outputStream().use { unzipped.copyTo(it) } }
+                            }
+                            logger.lifecycle("$name $month -> $file")
+                        }.isSuccess
+                    }
+                if (!downloaded) throw GradleException("could not download $name for ${months.joinToString(" or ")}")
+            }
+        }
+    }
+
 tasks.matching { it.name.startsWith("jib") }.configureEach {
-    dependsOn(prepareOtelAgent)
+    dependsOn(prepareOtelAgent, downloadGeoDatabases)
 }
 
 tasks.test {

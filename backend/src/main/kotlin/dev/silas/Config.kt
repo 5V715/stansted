@@ -4,6 +4,7 @@ import com.sksamuel.hoplite.ConfigLoaderBuilder
 import com.sksamuel.hoplite.sources.EnvironmentVariablesPropertySource
 import com.sksamuel.hoplite.sources.SystemPropertiesPropertySource
 import dev.silas.infra.database.LinkRepository
+import dev.silas.infra.geo.GeoLookup
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.java.Java
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -31,6 +32,7 @@ import org.flywaydb.core.Flyway
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import reactor.core.publisher.Flux
+import java.io.File
 import java.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -83,6 +85,7 @@ data class Config(
     val port: Int = 8080,
     val postgres: DatabaseSettings = DatabaseSettings(),
     val auth: AuthenticationSettings = AuthenticationSettings(),
+    val geo: GeoSettings = GeoSettings(),
     val shortLinkLength: Int = 6,
 ) : DatabaseMigration,
     JooqDslAccess,
@@ -182,6 +185,9 @@ data class Config(
         }
     }
 
+    /** Tells where a visitor comes from. Knows nothing if the database files are not there. */
+    val geoLookup: GeoLookup by lazy { GeoLookup.open(File(geo.database), File(geo.asnDatabase)) }
+
     /** Talks to the OpenID Connect provider (discovery, token exchange, userinfo). */
     val oidcHttpClient: HttpClient by lazy {
         HttpClient(Java) {
@@ -205,6 +211,14 @@ data class Config(
 
         fun isOidcEnabled(): Boolean = oidc != null
     }
+
+    /** MaxMind DB (`.mmdb`) files the visitors are located with. The image ships the DB-IP Lite ones at these paths. */
+    data class GeoSettings(
+        /** Country, region, city and coordinates: DB-IP City / Country Lite, GeoLite2 City / Country. */
+        val database: String = "/data/geo/city.mmdb",
+        /** Network the address belongs to: DB-IP ASN Lite, GeoLite2 ASN. */
+        val asnDatabase: String = "/data/geo/asn.mmdb",
+    )
 
     /** Sign in to the admin console through an OpenID Connect provider such as Authelia. */
     data class OidcSettings(

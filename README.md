@@ -42,6 +42,22 @@ All defaults there can be overridden using environment variables that match the 
 e.g. enabling basic auth (by setting the password) would be `AUTH__PASSWORD=mypass`, the port is changed with `PORT=9090`. See [sign in](#sign-in) for OpenID Connect
 
 
+## where visitors come from
+
+Every hit is located by the address the reverse proxy reports (`X-Forwarded-For`, then `X-Real-Ip`): country with its flag, region, city, approximate coordinates and the network (provider) the address belongs to.
+Nothing is sent anywhere for this, the lookup happens in two [MaxMind DB](https://maxmind.github.io/MaxMind-DB/) files inside the container, and it is done when the hits are listed, so hits recorded earlier are located as well.
+
+The image ships the free [DB-IP](https://db-ip.com) Lite databases of the month it was built in (`./gradlew jib` downloads them, about 135 MB in the image). They are licensed under CC BY 4.0, which is why the console shows "IP Geolocation by DB-IP". Country level is reliable, the city is an estimate.
+
+| variable | default | |
+|---|---|---|
+| `GEO__DATABASE` | `/data/geo/city.mmdb` | country / region / city: DB-IP City or Country Lite, GeoLite2 City or Country |
+| `GEO__ASN_DATABASE` | `/data/geo/asn.mmdb` | network: DB-IP ASN Lite, GeoLite2 ASN |
+
+Mount your own files over these paths (or point the variables elsewhere) to use newer or other databases. Without the files the console simply shows no locations.
+
+The flags are the 3x2 set of [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) (MIT).
+
 ## sign in
 
 Three ways to protect the admin console and the api (`GET /`, `POST /`); short links (`GET /{shortUrl}`) and `/metrics` always stay public.
