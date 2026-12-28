@@ -11,10 +11,11 @@ import androidx.compose.ui.unit.sp
 fun StanstedTheme(content: @Composable () -> Unit) {
     isSystemInDarkTheme()
     MaterialTheme(
-        colors = MaterialTheme.colors.copy(
-            background = Colors.background,
-            onBackground = Colors.onBackground
-        )
+        colors =
+            MaterialTheme.colors.copy(
+                background = Colors.background,
+                onBackground = Colors.onBackground,
+            ),
     ) {
         ProvideTextStyle(LocalTextStyle.current.copy(letterSpacing = 0.sp)) {
             content()

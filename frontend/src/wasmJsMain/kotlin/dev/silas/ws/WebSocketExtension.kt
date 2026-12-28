@@ -10,7 +10,7 @@ import io.ktor.http.takeFrom
 suspend fun HttpClient.tryWss(
     urlString: String,
     request: HttpRequestBuilder.() -> Unit = {},
-    block: suspend DefaultClientWebSocketSession.() -> Unit
+    block: suspend DefaultClientWebSocketSession.() -> Unit,
 ) {
     runCatching {
         wss(
@@ -18,7 +18,7 @@ suspend fun HttpClient.tryWss(
                 url.takeFrom(urlString)
                 request()
             },
-            block = block
+            block = block,
         )
     }.onFailure {
         webSocket(urlString, block = block)

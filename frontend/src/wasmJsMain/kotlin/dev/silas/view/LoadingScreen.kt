@@ -19,19 +19,19 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun LoadingScreen(text: String = "") {
     Box(
-        modifier = Modifier.fillMaxSize().background(color = MaterialTheme.colors.background)
+        modifier = Modifier.fillMaxSize().background(color = MaterialTheme.colors.background),
     ) {
         Box(modifier = Modifier.align(Alignment.Center)) {
-            Surface(/*elevation = 4.dp, */shape = CircleShape) {
+            Surface(shape = CircleShape) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(50.dp).padding(3.dp, 3.dp, 4.dp, 4.dp)
+                    modifier = Modifier.size(50.dp).padding(3.dp, 3.dp, 4.dp, 4.dp),
                 )
             }
         }
         Text(
             text = text,
             modifier = Modifier.align(Alignment.Center).offset(0.dp, 70.dp),
-            style = MaterialTheme.typography.body1
+            style = MaterialTheme.typography.body1,
         )
     }
 }

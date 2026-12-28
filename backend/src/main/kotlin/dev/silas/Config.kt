@@ -1,5 +1,8 @@
 package dev.silas
 
+import com.sksamuel.hoplite.ConfigLoaderBuilder
+import com.sksamuel.hoplite.sources.EnvironmentVariablesPropertySource
+import com.sksamuel.hoplite.sources.SystemPropertiesPropertySource
 import dev.silas.infra.database.LinkRepository
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
@@ -16,6 +19,29 @@ import org.flywaydb.core.Flyway
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import java.time.Duration
+
+/**
+ * Loads the [Config]: defaults, overridden by environment variables (`AUTH__PASSWORD`),
+ * overridden by system properties (`-Dconfig.override.auth.password`).
+ */
+fun loadConfig(
+    environment: () -> Map<String, String> = System::getenv,
+    systemProperties: () -> Map<String, String> = {
+        System.getProperties().stringPropertyNames().associateWith(System::getProperty)
+    },
+): Config =
+    ConfigLoaderBuilder
+        .defaultWithoutPropertySources()
+        .addPropertySource(SystemPropertiesPropertySource(systemProperties))
+        .addPropertySource(EnvironmentVariablesPropertySource({ environment().mapKeys { (name, _) -> name.toHoplitePath() } }))
+        .build()
+        .loadConfigOrThrow<Config>()
+
+/**
+ * Environment variables nest with two underscores (`POSTGRES__POOL_SIZE` is `postgres.poolSize`).
+ * Hoplite itself nests on a single underscore, so `__` becomes `_` and the underscores inside a name are dropped.
+ */
+private fun String.toHoplitePath(): String = split("__").joinToString("_") { it.replace("_", "") }
 
 interface DatabaseMigration {
     val flyway: Flyway
@@ -40,13 +66,12 @@ interface PrometheusMeterRegistryAccess {
 data class Config(
     val postgres: DatabaseSettings = DatabaseSettings(),
     val auth: AuthenticationSettings = AuthenticationSettings(),
-    val shortLinkLength: Int = 6
+    val shortLinkLength: Int = 6,
 ) : DatabaseMigration,
     JooqDslAccess,
     LinkRepositoryAccess,
     JsonSerializationAccess,
     PrometheusMeterRegistryAccess {
-
     override val flyway: Flyway by lazy {
         with(postgres) {
             println(jdbcUrl)
@@ -55,33 +80,34 @@ data class Config(
                 .dataSource(
                     jdbcUrl,
                     username,
-                    password
-                )
-                .load()
+                    password,
+                ).load()
         }
     }
 
     private val connectionFactory by lazy {
         with(postgres) {
             PostgresqlConnectionFactory(
-                PostgresqlConnectionConfiguration.builder()
+                PostgresqlConnectionConfiguration
+                    .builder()
                     .host(hostname)
                     .port(port)
                     .username(username)
                     .password(password)
                     .database(database) // optional
-                    .build()
+                    .build(),
             )
         }
     }
 
     private val connectionPool by lazy {
         with(postgres) {
-            val configuration = ConnectionPoolConfiguration
-                .builder(connectionFactory)
-                .maxIdleTime(Duration.ofMillis(1000))
-                .maxSize(poolSize)
-                .build()
+            val configuration =
+                ConnectionPoolConfiguration
+                    .builder(connectionFactory)
+                    .maxIdleTime(Duration.ofMillis(1000))
+                    .maxSize(poolSize)
+                    .build()
             ConnectionPool(configuration)
         }
     }
@@ -90,7 +116,8 @@ data class Config(
         connectionFactory
             .create()
             .flatMapMany { connection ->
-                connection.createStatement("LISTEN link_event_notification")
+                connection
+                    .createStatement("LISTEN link_event_notification")
                     .execute()
                     .flatMap(PostgresqlResult::getRowsUpdated)
                     .thenMany(connection.notifications.mapNotNull(Notification::getParameter))
@@ -119,7 +146,7 @@ data class Config(
         val username: String = "postgres",
         val password: String = "postgres",
         val database: String = "postgres",
-        val poolSize: Int = 5
+        val poolSize: Int = 5,
     ) {
         val jdbcUrl by lazy {
             "jdbc:postgresql://$hostname:$port/$database?user=$username"
@@ -132,7 +159,7 @@ data class Config(
 
     data class AuthenticationSettings(
         val username: String = "stansted",
-        val password: String? = null
+        val password: String? = null,
     ) {
         fun isEnabled(): Boolean = password != null
     }

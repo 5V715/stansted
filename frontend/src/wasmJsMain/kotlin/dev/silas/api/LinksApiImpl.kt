@@ -11,7 +11,9 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 
-class LinksApiImpl(private val httpClient: HttpClient) : LinksApi {
+class LinksApiImpl(
+    private val httpClient: HttpClient,
+) : LinksApi {
     override suspend fun getAllLink(): List<Link> =
         httpClient
             .get("/")

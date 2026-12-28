@@ -8,14 +8,14 @@ import io.ktor.server.auth.basic
 
 const val AUTHENTICATION_CONFIG_NAME = "basic-auth"
 
-context(Config)
+context(config: Config)
 fun Application.configureAuthentication() {
     authentication {
         basic(name = AUTHENTICATION_CONFIG_NAME) {
             realm = "Admin"
             validate { credentials ->
-                if (credentials.name == auth.username &&
-                    credentials.password == auth.password
+                if (credentials.name == config.auth.username &&
+                    credentials.password == config.auth.password
                 ) {
                     UserIdPrincipal(credentials.name)
                 } else {

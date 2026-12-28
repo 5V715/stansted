@@ -15,29 +15,32 @@ data class Link(
     val fullUrl: String,
     @JsonNames("created_at")
     val createdAt: String,
-    val hits: List<Hit> = emptyList()
+    val hits: List<Hit> = emptyList(),
 )
 
 @Serializable
 data class Hit(
     val createdAt: String,
-    val data: Map<String, List<String>>
+    val data: Map<String, List<String>>,
 )
 
 @Serializable
 data class NewLink(
     val shortUrl: String? = null,
-    val fullUrl: String
+    val fullUrl: String,
 )
 
 @Serializable
 data class Update(
     val old: Link? = null,
     val new: Link? = null,
-    val type: Type
+    val type: Type,
 ) {
     @Serializable
     enum class Type {
-        INSERT, UPDATE, DELETE, TRUNCATE
+        INSERT,
+        UPDATE,
+        DELETE,
+        TRUNCATE,
     }
 }

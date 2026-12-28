@@ -12,7 +12,7 @@ import io.ktor.websocket.Frame
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.time.Duration.Companion.seconds
 
-context(Config)
+context(config: Config)
 fun Application.configureWebSockets() {
     install(WebSockets) {
         pingPeriod = 15.seconds
@@ -23,7 +23,7 @@ fun Application.configureWebSockets() {
 
     routing {
         webSocket("/update") {
-            eventNotification.collectLatest {
+            config.eventNotification.collectLatest {
                 send(Frame.Text(it))
             }
         }

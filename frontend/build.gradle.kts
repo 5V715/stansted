@@ -1,11 +1,9 @@
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
-
 plugins {
-    kotlin("multiplatform")
-    kotlin("plugin.serialization")
-    id("org.jetbrains.compose")
-    id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jlleitschuh.gradle.ktlint")
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.compose)
+    alias(libs.plugins.ktlint)
 }
 
 repositories {
@@ -14,52 +12,53 @@ repositories {
 }
 
 kotlin {
-
-    js {
-        browser()
+    wasmJs {
+        outputModuleName = "frontend"
+        browser {
+            commonWebpackConfig {
+                outputFileName = "frontend.js"
+            }
+        }
         binaries.executable()
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
-    wasmJs {
-        browser()
-    }
-
     sourceSets {
-
-        jsMain.dependencies {
-            implementation(compose.runtime)
-            implementation(compose.ui)
-            implementation(compose.foundation)
-            implementation(compose.material)
-            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
-            implementation(compose.components.resources)
-            implementation("io.ktor:ktor-client-core:2.3.3")
-            implementation("io.ktor:ktor-client-js:2.3.3")
-            implementation("io.ktor:ktor-client-websockets:2.3.3")
-            implementation("io.ktor:ktor-client-content-negotiation:2.3.3")
-            implementation("io.ktor:ktor-serialization-kotlinx-json:2.3.3")
+        wasmJsMain.dependencies {
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(project.dependencies.platform(libs.ktor.bom))
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.js)
+            implementation(libs.ktor.client.websockets)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.kotlinx.json)
         }
     }
 }
 
-configurations {
-    create("output")
+ktlint {
+    version.set(libs.versions.ktlint)
 }
 
-val bundle = tasks.register<Zip>("bundleDist") {
-    dependsOn(":frontend:jsBrowserDistribution")
-    archiveBaseName.set("frontend")
-    archiveExtension.set("jar")
-    destinationDirectory.set(layout.buildDirectory.dir("jar"))
-    from(layout.buildDirectory.dir("dist/js/productionExecutable")) {
-        into("static")
+// the production bundle is handed to the backend as a jar that serves it from /static
+val bundle =
+    tasks.register<Jar>("bundleDist") {
+        archiveBaseName.set("frontend")
+        destinationDirectory.set(layout.buildDirectory.dir("jar"))
+        from(tasks.named("wasmJsBrowserDistribution")) {
+            into("static")
+        }
     }
-}
+
+val output =
+    configurations.create("output") {
+        isCanBeResolved = false
+    }
 
 artifacts {
-    add("output", bundle.get().archiveFile) {
-        builtBy(bundle)
-        type = "jar"
-    }
+    add(output.name, bundle)
 }

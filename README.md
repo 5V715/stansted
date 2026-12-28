@@ -2,11 +2,11 @@
 is a simple url-shortner service.  
 
 ## Backend
-Wrtten in kotlin using ktor.
-The service is fully none blocking all the way down to the database (r2dbc) and jooq.
+Written in kotlin using ktor.
+The service is fully non-blocking all the way down to the database (r2dbc) and jooq.
 
 ## Frontend
-The admin webfront end is written in kotlin compose wasm.
+The admin web frontend is written with Compose Multiplatform and compiled to WebAssembly (Kotlin/Wasm).
 
 ## testing locally
 ``` shell
@@ -21,5 +21,14 @@ the api resides in the root path (GET|POST)http://localhost:8080/
 ## configuration
 the configuration uses [hoplite](https://github.com/sksamuel/hoplite) and resides in the [Config](backend/src/main/kotlin/dev/silas/Config.kt) class. 
 
-All defaults there can be overriden using enviorment variables that match the properties path of this class seperated by 2 underscore `__`.
+All defaults there can be overridden using environment variables that match the properties path of this class separated by 2 underscores `__` (words inside a name may be separated by a single underscore, e.g. `POSTGRES__POOL_SIZE`).
 e.g. enabling basic auth (by setting the password) would be `AUTH__PASSWORD=mypass`
+
+
+## building
+``` shell
+./gradlew build
+```
+compiles everything, runs ktlint and the tests. Dependency versions live in [gradle/libs.versions.toml](gradle/libs.versions.toml).
+
+The container image is built with jib (`./gradlew jib`); the OpenTelemetry java agent is resolved at build time and placed at `/data/otel/opentelemetry-javaagent.jar`.

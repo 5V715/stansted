@@ -42,14 +42,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 sealed class DetailElement {
-    data class LinkElement(val link: Link) : DetailElement()
+    data class LinkElement(
+        val link: Link,
+    ) : DetailElement()
+
     object CreateElement : DetailElement()
 }
 
 @Composable
-fun MainView(
-    dependencies: Dependencies
-) {
+fun MainView(dependencies: Dependencies) {
     var links by remember { mutableStateOf(emptyList<Link>()) }
     var selectedElement by remember { mutableStateOf<DetailElement?>(null) }
 
@@ -65,7 +66,9 @@ fun MainView(
                         links = dependencies.linksApi.getAllLink()
                     }
 
-                    else -> println("got $incoming")
+                    else -> {
+                        println("got $incoming")
+                    }
                 }
             }
         }
@@ -73,8 +76,10 @@ fun MainView(
 
     Row(Modifier.fillMaxSize()) {
         Box(
-            Modifier.width(250.dp).fillMaxHeight()
-                .background(color = Color.LightGray)
+            Modifier
+                .width(250.dp)
+                .fillMaxHeight()
+                .background(color = Color.LightGray),
         ) {
             LinkList(links, selectedElement, {
                 dependencies.notification.notifyReloading()
@@ -91,27 +96,36 @@ fun MainView(
         Box(Modifier.fillMaxHeight()) {
             selectedElement?.let {
                 when (it) {
-                    is DetailElement.LinkElement -> LinkDetailsView(it.link)
-                    DetailElement.CreateElement -> CreateLinkDetailsView { fullUrl, shortUrl ->
-                        val newLink = when (shortUrl.isNotBlank()) {
-                            true -> NewLink(shortUrl, fullUrl)
-                            else -> NewLink(null, fullUrl)
-                        }
-                        dependencies.ioScope.launch {
-                            val response = dependencies
-                                .linksApi
-                                .createLink(newLink)
-                            val all = dependencies
-                                .linksApi
-                                .getAllLink()
-                            links = all
-                            when (
-                                val created = all.firstOrNull { found ->
-                                    found.id == response.id
+                    is DetailElement.LinkElement -> {
+                        LinkDetailsView(it.link)
+                    }
+
+                    DetailElement.CreateElement -> {
+                        CreateLinkDetailsView { fullUrl, shortUrl ->
+                            val newLink =
+                                when (shortUrl.isNotBlank()) {
+                                    true -> NewLink(shortUrl, fullUrl)
+                                    else -> NewLink(null, fullUrl)
                                 }
-                            ) {
-                                is Link -> {
-                                    selectedElement = DetailElement.LinkElement(created)
+                            dependencies.ioScope.launch {
+                                val response =
+                                    dependencies
+                                        .linksApi
+                                        .createLink(newLink)
+                                val all =
+                                    dependencies
+                                        .linksApi
+                                        .getAllLink()
+                                links = all
+                                when (
+                                    val created =
+                                        all.firstOrNull { found ->
+                                            found.id == response.id
+                                        }
+                                ) {
+                                    is Link -> {
+                                        selectedElement = DetailElement.LinkElement(created)
+                                    }
                                 }
                             }
                         }
@@ -127,7 +141,7 @@ fun LinkList(
     links: List<Link>,
     selectedElement: DetailElement?,
     reload: () -> Unit,
-    elementSelected: (element: DetailElement) -> Unit
+    elementSelected: (element: DetailElement) -> Unit,
 ) {
     LazyColumn {
         item {
@@ -146,25 +160,36 @@ fun LinkList(
 fun LinkView(
     link: Link,
     selectedElement: DetailElement?,
-    elementSelected: (DetailElement) -> Unit
+    elementSelected: (DetailElement) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = { elementSelected(DetailElement.LinkElement(link)) })
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = { elementSelected(DetailElement.LinkElement(link)) })
+                .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column {
             Text(
                 text = link.shortUrl,
-                style = when (selectedElement) {
-                    is DetailElement.LinkElement -> when (link.shortUrl == selectedElement.link.shortUrl) {
-                        true -> MaterialTheme.typography.body1
-                        else -> MaterialTheme.typography.body1
-                    }
+                style =
+                    when (selectedElement) {
+                        is DetailElement.LinkElement -> {
+                            when (link.shortUrl == selectedElement.link.shortUrl) {
+                                true -> MaterialTheme.typography.body1
+                                else -> MaterialTheme.typography.body1
+                            }
+                        }
 
-                    DetailElement.CreateElement -> MaterialTheme.typography.body1
-                    else -> MaterialTheme.typography.body1
-                }
+                        DetailElement.CreateElement -> {
+                            MaterialTheme.typography.body1
+                        }
+
+                        else -> {
+                            MaterialTheme.typography.body1
+                        }
+                    },
             )
 
             Text(text = link.fullUrl, style = TextStyle(color = Color.DarkGray, fontSize = 14.sp))
@@ -175,32 +200,36 @@ fun LinkView(
 @Composable
 fun CreateView(elementSelected: (DetailElement) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = {
-            elementSelected(DetailElement.CreateElement)
-        })
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = {
+                    elementSelected(DetailElement.CreateElement)
+                })
+                .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column {
             Text(
-                text = "Create"
+                text = "Create",
             )
         }
     }
 }
 
 @Composable
-fun ReloadView(
-    reload: () -> Unit
-) {
+fun ReloadView(reload: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = reload)
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = reload)
+                .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column {
             Text(
-                text = "Reload"
+                text = "Reload",
             )
         }
     }
@@ -210,7 +239,7 @@ fun ReloadView(
 fun LinkDetailsView(link: Link) {
     LazyColumn(
         modifier = Modifier.padding(16.dp).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item(link) {
             Text(link.shortUrl, style = MaterialTheme.typography.h4)
@@ -234,7 +263,7 @@ fun CreateLinkDetailsView(create: (String, String) -> Unit) {
 
     LazyColumn(
         modifier = Modifier.padding(16.dp).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item {
             CustomTextField(
@@ -244,7 +273,6 @@ fun CreateLinkDetailsView(create: (String, String) -> Unit) {
                     fullUrl = input
                 },
                 label = { Text("full url") },
-                isError = { fullUrl.text.isNotEmpty() }
             )
             Spacer(modifier = Modifier.size(12.dp))
             CustomTextField(
@@ -253,17 +281,17 @@ fun CreateLinkDetailsView(create: (String, String) -> Unit) {
                 onValueChange = { input ->
                     shortUrl = input
                 },
-                label = { Text("short url") }
+                label = { Text("short url") },
             )
             Spacer(
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(12.dp),
             )
             Button(onClick = {
                 create(fullUrl.text, shortUrl.text)
             }, enabled = fullUrl.text.isNotBlank()) {
                 Text(
                     text = "create",
-                    style = MaterialTheme.typography.body1
+                    style = MaterialTheme.typography.body1,
                 )
             }
         }

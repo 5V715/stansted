@@ -17,7 +17,7 @@ import dev.silas.style.StanstedTheme
 import dev.silas.view.Toast
 import dev.silas.view.ToastState
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.js.JsClient
+import io.ktor.client.engine.js.Js
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.serialization.kotlinx.json.json
@@ -33,7 +33,7 @@ internal fun App() {
 
     StanstedTheme {
         Surface(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
         ) {
             MainView(dependencies)
             Toast(toastState)
@@ -41,30 +41,36 @@ internal fun App() {
     }
 }
 
-fun getDependencies(ioScope: CoroutineScope, toastState: MutableState<ToastState>) = object : Dependencies {
-    override val httpClient: HttpClient = HttpClient(JsClient()) {
-        install(WebSockets)
-        install(ContentNegotiation) {
-            json(
-                json
-            )
+fun getDependencies(
+    ioScope: CoroutineScope,
+    toastState: MutableState<ToastState>,
+) = object : Dependencies {
+    // declared first: the http client below reads it while it is being constructed
+    override val json: Json =
+        Json {
+            ignoreUnknownKeys = true
         }
-    }
+    override val httpClient: HttpClient =
+        HttpClient(Js) {
+            install(WebSockets)
+            install(ContentNegotiation) {
+                json(json)
+            }
+        }
     override val linksApi: LinksApi = LinksApiImpl(httpClient)
-    override val json: Json = Json {
-        ignoreUnknownKeys = true
-    }
     override val ioScope: CoroutineScope = ioScope
-    override val localization: Localization = object : Localization {
-        override val reloading: String = "reloading..."
-        override val test: String = "hello"
-        override val noInternet: String = "can't load, no internet ?"
-        override val loading: String = "Loading.."
-    }
-
-    override val notification: Notification = object : PopupNotification(localization) {
-        override fun showPopUpMessage(text: String) {
-            toastState.value = ToastState.Shown(text)
+    override val localization: Localization =
+        object : Localization {
+            override val reloading: String = "reloading..."
+            override val test: String = "hello"
+            override val noInternet: String = "can't load, no internet ?"
+            override val loading: String = "Loading.."
         }
-    }
+
+    override val notification: Notification =
+        object : PopupNotification(localization) {
+            override fun showPopUpMessage(text: String) {
+                toastState.value = ToastState.Shown(text)
+            }
+        }
 }

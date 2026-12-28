@@ -24,6 +24,8 @@ jobs:
           cache: 'gradle'
       - name: build and test
         run: ./gradlew build --stacktrace
+      - name: build container image
+        run: ./gradlew :backend:jibBuildTar
       - name: upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

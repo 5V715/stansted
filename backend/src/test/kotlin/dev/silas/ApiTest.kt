@@ -18,32 +18,35 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ApiTest {
-
     @Test
-    fun testGetAll() = runWithTestApplication {
-        val response: HttpResponse = client.get("/")
-        assertEquals(HttpStatusCode.OK, response.status)
-        val entries = response.body<List<LinkResponse>>()
-        assertEquals(1, entries.size)
-    }
-
-    @Test
-    fun testCreate() = runWithTestApplication {
-        val response: HttpResponse = client.post("/") {
-            contentType(ContentType.Application.Json)
-            setBody(SomeCreateRequest)
+    fun testGetAll() =
+        runWithTestApplication {
+            val response: HttpResponse = client.get("/")
+            assertEquals(HttpStatusCode.OK, response.status)
+            val entries = response.body<List<LinkResponse>>()
+            assertEquals(1, entries.size)
         }
-        assertEquals(HttpStatusCode.Accepted, response.status)
-        assertThat(response.body<LinkResponse>()).all {
-            prop(LinkResponse::shortUrl).isEqualTo(SomeCreateRequest.shortUrl)
-            prop(LinkResponse::fullUrl).isEqualTo(SomeCreateRequest.fullUrl)
-        }
-    }
 
     @Test
-    fun testGet() = runWithTestApplication {
-        val response = client.get("/short")
-        assertThat(response.status).isEqualTo(HttpStatusCode.TemporaryRedirect)
-        assertThat(response.headers[HttpHeaders.Location]).isEqualTo("https://www.silas.dev")
-    }
+    fun testCreate() =
+        runWithTestApplication {
+            val response: HttpResponse =
+                client.post("/") {
+                    contentType(ContentType.Application.Json)
+                    setBody(SomeCreateRequest)
+                }
+            assertEquals(HttpStatusCode.Accepted, response.status)
+            assertThat(response.body<LinkResponse>()).all {
+                prop(LinkResponse::shortUrl).isEqualTo(SomeCreateRequest.shortUrl)
+                prop(LinkResponse::fullUrl).isEqualTo(SomeCreateRequest.fullUrl)
+            }
+        }
+
+    @Test
+    fun testGet() =
+        runWithTestApplication {
+            val response = client.get("/short")
+            assertThat(response.status).isEqualTo(HttpStatusCode.TemporaryRedirect)
+            assertThat(response.headers[HttpHeaders.Location]).isEqualTo("https://www.silas.dev")
+        }
 }

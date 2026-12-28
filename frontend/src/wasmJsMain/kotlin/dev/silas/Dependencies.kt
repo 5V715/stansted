@@ -17,6 +17,7 @@ interface Dependencies {
 
 interface LinksApi {
     suspend fun getAllLink(): List<Link>
+
     suspend fun createLink(newLink: NewLink): Link
 }
 
@@ -29,11 +30,15 @@ interface Localization {
 
 interface Notification {
     fun notifyExample()
+
     fun notifyNoInternet()
+
     fun notifyReloading()
 }
 
-abstract class PopupNotification(private val localization: Localization) : Notification {
+abstract class PopupNotification(
+    private val localization: Localization,
+) : Notification {
     abstract fun showPopUpMessage(text: String)
 
     override fun notifyExample() = showPopUpMessage(localization.test)

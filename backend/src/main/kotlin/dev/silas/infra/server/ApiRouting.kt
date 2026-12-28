@@ -20,24 +20,26 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.r2dbc.spi.R2dbcDataIntegrityViolationException
 
-context(Config)
+context(config: Config)
 fun Application.configureApiRouting() {
     routing {
         authenticate(
             AUTHENTICATION_CONFIG_NAME,
-            strategy = when (auth.isEnabled()) {
-                true -> AuthenticationStrategy.Required
-                else -> AuthenticationStrategy.Optional
-            }
+            strategy =
+                when (config.auth.isEnabled()) {
+                    true -> AuthenticationStrategy.Required
+                    else -> AuthenticationStrategy.Optional
+                },
         ) {
             post("/") {
                 val request = call.receive<CreateLinkRequest>()
-                val shortUrl = when (request.shortUrl) {
-                    is String -> request.shortUrl
-                    else -> RandomAlphaNumeric(shortLinkLength)
-                }
+                val shortUrl =
+                    when (request.shortUrl) {
+                        is String -> request.shortUrl
+                        else -> RandomAlphaNumeric(config.shortLinkLength)
+                    }
                 runCatching {
-                    linkRepository.insert(LinkRepository.NewLink(shortUrl = shortUrl, fullUrl = request.fullUrl))
+                    config.linkRepository.insert(LinkRepository.NewLink(shortUrl = shortUrl, fullUrl = request.fullUrl))
                 }.onFailure {
                     when (it) {
                         is R2dbcDataIntegrityViolationException -> call.respond(HttpStatusCode.Conflict)
@@ -49,7 +51,7 @@ fun Application.configureApiRouting() {
                 }
             }
             get("/") {
-                call.respond(linkRepository.getAll().map { it.toResponse() })
+                call.respond(config.linkRepository.getAll().map { it.toResponse() })
             }
         }
         get("/{shortUrl}") {
@@ -58,16 +60,24 @@ fun Application.configureApiRouting() {
                     acc + (key to value)
                 }
             when (val param = call.parameters["shortUrl"]) {
-                is String -> when (val link = linkRepository.findAndHit(param, requestHeaders)) {
-                    is Link -> with(call.response) {
-                        status(TemporaryRedirect)
-                        header(Location, link.fullUrl)
-                    }
+                is String -> {
+                    when (val link = config.linkRepository.findAndHit(param, requestHeaders)) {
+                        is Link -> {
+                            with(call.response) {
+                                status(TemporaryRedirect)
+                                header(Location, link.fullUrl)
+                            }
+                        }
 
-                    else -> call.respond(HttpStatusCode.NotFound)
+                        else -> {
+                            call.respond(HttpStatusCode.NotFound)
+                        }
+                    }
                 }
 
-                else -> call.respond(HttpStatusCode.NotFound)
+                else -> {
+                    call.respond(HttpStatusCode.NotFound)
+                }
             }
         }
     }
