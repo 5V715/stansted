@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,6 +41,9 @@ import dev.silas.model.Location
 import dev.silas.model.ranked
 import dev.silas.util.formatTimestamp
 import dev.silas.util.relativeTime
+
+/** `true` inside the phone layout: properties stack their label above the value and breakdowns take the full width. */
+val LocalNarrowLayout = compositionLocalOf { false }
 
 private val labelWidth = 150.dp
 private val breakdownWidth = 250.dp
@@ -115,7 +119,7 @@ fun LinkDetailsView(
 }
 
 @Composable
-private fun LinkCard(
+internal fun LinkCard(
     link: Link,
     shortLink: String,
     infos: List<HitInfo>,
@@ -133,7 +137,7 @@ private fun LinkCard(
     }
 }
 
-private fun uniqueVisitors(infos: List<HitInfo>): String? =
+internal fun uniqueVisitors(infos: List<HitInfo>): String? =
     infos
         .mapNotNull { it.address }
         .distinct()
@@ -143,7 +147,7 @@ private fun uniqueVisitors(infos: List<HitInfo>): String? =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VisitorsCard(
+internal fun VisitorsCard(
     hits: List<Hit>,
     infos: List<HitInfo>,
 ) {
@@ -192,7 +196,8 @@ private fun Breakdown(
     total: Int,
     leading: @Composable (String) -> Unit = {},
 ) {
-    Column(modifier = Modifier.width(breakdownWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val width = if (LocalNarrowLayout.current) Modifier.fillMaxWidth() else Modifier.width(breakdownWidth)
+    Column(modifier = width, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ranking.forEach { (value, count) ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -291,7 +296,7 @@ private fun HitCard(
 
 /** What the geolocation databases say about the address of a hit. */
 @Composable
-private fun LocationProperties(
+internal fun LocationProperties(
     location: Location,
     address: String?,
 ) {
@@ -310,7 +315,7 @@ private fun LocationProperties(
 }
 
 @Composable
-private fun GroupTitle(title: String) {
+internal fun GroupTitle(title: String) {
     Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -331,30 +336,43 @@ private fun Section(
     }
 }
 
-/** One `label: value` line, optionally with a quieter remark behind the value. */
+/** One `label: value` line, optionally with a quieter remark behind the value. On narrow screens the label sits above the value. */
 @Composable
-private fun Property(
+internal fun Property(
     label: String,
     value: String,
     remark: String? = null,
     monospace: Boolean = false,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    val labelText: @Composable (Modifier) -> Unit = { modifier ->
         Text(
             label,
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (LocalNarrowLayout.current) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(labelWidth),
+            modifier = modifier,
         )
-        Column(Modifier.weight(1f)) {
-            Text(
-                value,
-                style = MaterialTheme.typography.bodyMedium,
-                fontFamily = if (monospace) FontFamily.Monospace else null,
-            )
-            if (!remark.isNullOrBlank()) {
-                Text(remark, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val valueText: @Composable () -> Unit = {
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = if (monospace) FontFamily.Monospace else null,
+        )
+        if (!remark.isNullOrBlank()) {
+            Text(remark, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (LocalNarrowLayout.current) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            labelText(Modifier)
+            valueText()
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            labelText(Modifier.width(labelWidth))
+            Column(Modifier.weight(1f)) {
+                valueText()
             }
         }
     }

@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,13 +19,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.silas.model.NewLink
 import dev.silas.util.copyToClipboard
+import dev.silas.util.historyBack
 import dev.silas.util.navigateTo
+import dev.silas.util.onHistoryNavigation
 import dev.silas.util.pageOrigin
+import dev.silas.util.pushHistoryEntry
 import dev.silas.view.CreateLinkView
 import dev.silas.view.EmptyState
 import dev.silas.view.LinkDetailsView
 import dev.silas.view.LinkList
 import dev.silas.view.LoadingScreen
+import dev.silas.view.PhoneLinkDetails
+import dev.silas.view.PhoneLinkList
+import dev.silas.view.PhoneTopBar
 import kotlinx.coroutines.launch
 
 sealed interface DetailElement {
@@ -60,18 +64,22 @@ fun MainView(dependencies: Dependencies) {
         return
     }
 
+    val copy: (String) -> Unit = { text ->
+        notification.notifyFailure(if (copyToClipboard(text)) "Copied $text" else "Copying needs https or localhost")
+    }
+    val reload: () -> Unit = {
+        notification.notifyReloading()
+        scope.launch {
+            runCatching { store.refresh() }.onFailure { notification.notifyNoInternet() }
+        }
+    }
     val list: @Composable (Modifier) -> Unit = { modifier ->
         LinkList(
             links = store.links,
             selectedId = (selectedElement as? DetailElement.LinkElement)?.id,
             onSelect = { selectedElement = DetailElement.LinkElement(it.id) },
             onCreate = { selectedElement = DetailElement.CreateElement },
-            onReload = {
-                notification.notifyReloading()
-                scope.launch {
-                    runCatching { store.refresh() }.onFailure { notification.notifyNoInternet() }
-                }
-            },
+            onReload = reload,
             modifier = modifier,
             user = store.session?.user,
             onSignOut = store.session?.logoutUrl?.let { logoutUrl -> { navigateTo(logoutUrl) } },
@@ -87,9 +95,7 @@ fun MainView(dependencies: Dependencies) {
                     }
 
                     else -> {
-                        LinkDetailsView(link, origin) { text ->
-                            notification.notifyFailure(if (copyToClipboard(text)) "Copied $text" else "Copying needs https or localhost")
-                        }
+                        LinkDetailsView(link, origin, copy)
                     }
                 }
             }
@@ -113,18 +119,62 @@ fun MainView(dependencies: Dependencies) {
         }
     }
 
+    // on a phone a link opens as a screen of its own; it gets a history entry, so the back button and gesture of
+    // the browser return to the list instead of leaving the console
+    var hasHistoryEntry by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val remove =
+            onHistoryNavigation {
+                hasHistoryEntry = false
+                selectedElement = null
+            }
+        onDispose { remove() }
+    }
+    val openScreen: (DetailElement) -> Unit = { element ->
+        if (!hasHistoryEntry) {
+            pushHistoryEntry()
+            hasHistoryEntry = true
+        }
+        selectedElement = element
+    }
+    val closeScreen: () -> Unit = {
+        when {
+            hasHistoryEntry -> historyBack()
+            else -> selectedElement = null
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth < compactWidth) {
-            when (selectedElement) {
+            when (val selected = selectedElement) {
                 null -> {
-                    list(Modifier.fillMaxSize())
+                    PhoneLinkList(
+                        links = store.links,
+                        onSelect = { openScreen(DetailElement.LinkElement(it.id)) },
+                        onCreate = { openScreen(DetailElement.CreateElement) },
+                        onReload = reload,
+                        user = store.session?.user,
+                        onSignOut = store.session?.logoutUrl?.let { logoutUrl -> { navigateTo(logoutUrl) } },
+                    )
                 }
 
-                else -> {
-                    Column(Modifier.fillMaxSize()) {
-                        TextButton(onClick = { selectedElement = null }, modifier = Modifier.padding(start = 12.dp, top = 8.dp)) {
-                            Text("‹ All links")
+                is DetailElement.LinkElement -> {
+                    when (val link = store.links.firstOrNull { it.id == selected.id }) {
+                        null -> {
+                            Column(Modifier.fillMaxSize()) {
+                                PhoneTopBar(title = "Link", onBack = closeScreen)
+                                EmptyState("This link is gone", "It was removed while you were looking at it.")
+                            }
                         }
+
+                        else -> {
+                            PhoneLinkDetails(link, origin, onBack = closeScreen, onCopy = copy)
+                        }
+                    }
+                }
+
+                DetailElement.CreateElement -> {
+                    Column(Modifier.fillMaxSize()) {
+                        PhoneTopBar(title = "New link", onBack = closeScreen)
                         details()
                     }
                 }
