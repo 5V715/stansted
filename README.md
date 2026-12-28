@@ -8,6 +8,11 @@ The service is fully non-blocking all the way down to the database (r2dbc) and j
 ## Frontend
 The admin web frontend is written with Compose Multiplatform and compiled to WebAssembly (Kotlin/Wasm).
 
+The detail page of a link shows its properties, a summary of who followed it (browsers, operating systems, devices, referrers, languages) and every hit with the request headers it arrived with. It updates live while it is open.
+
+![link details](docs/detail-view.png)
+![hits with their request headers](docs/detail-view-hits.png)
+
 ## testing locally
 ``` shell
 ./gradlew :backend:test --tests "dev.silas.AppTest.can start"
@@ -24,6 +29,7 @@ the api resides in the root path (GET|POST)http://localhost:8080/
 | `GET /` | all links with their hits, newest first |
 | `GET /{shortUrl}` | records the hit and answers `307` to the full url, `404` if unknown |
 | `GET /metrics` | prometheus metrics |
+| `GET /admin/session` | who is signed in and where to sign in / out |
 | `WS /update` | a message whenever a link or hit changes (`{"type": "INSERT", "table": "hits", "id": "<link id>"}`) |
 
 `fullUrl` has to be an absolute `http(s)` url, a custom `shortUrl` may be 1 to 20 characters of `a-z A-Z 0-9 - _`.
@@ -33,8 +39,55 @@ The request headers of every hit are stored, except `Cookie`, `Authorization` an
 the configuration uses [hoplite](https://github.com/sksamuel/hoplite) and resides in the [Config](backend/src/main/kotlin/dev/silas/Config.kt) class. 
 
 All defaults there can be overridden using environment variables that match the properties path of this class separated by 2 underscores `__` (words inside a name may be separated by a single underscore, e.g. `POSTGRES__POOL_SIZE`).
-e.g. enabling basic auth (by setting the password) would be `AUTH__PASSWORD=mypass`, the port is changed with `PORT=9090`
+e.g. enabling basic auth (by setting the password) would be `AUTH__PASSWORD=mypass`, the port is changed with `PORT=9090`. See [sign in](#sign-in) for OpenID Connect
 
+
+## sign in
+
+Three ways to protect the admin console and the api (`GET /`, `POST /`); short links (`GET /{shortUrl}`) and `/metrics` always stay public.
+
+| configured | console (`/admin`) | api |
+|---|---|---|
+| nothing | open | open |
+| `AUTH__PASSWORD` | open, the browser asks for the password on the first api call | basic auth |
+| `AUTH__OIDC__…` | sign in through the OpenID Connect provider | session of the signed in user |
+| both | sign in through the provider | session, or basic auth for scripts |
+
+### OpenID Connect (Authelia, Keycloak, …)
+
+| variable | |
+|---|---|
+| `AUTH__OIDC__ISSUER` | base url of the provider, `<issuer>/.well-known/openid-configuration` has to exist, e.g. `https://auth.example.org` |
+| `AUTH__OIDC__CLIENT_ID` | |
+| `AUTH__OIDC__CLIENT_SECRET` | |
+| `AUTH__OIDC__PUBLIC_URL` | url browsers reach this service at, e.g. `https://l.example.org` |
+| `AUTH__OIDC__ALLOWED_USERS` | optional, comma separated `preferred_username`s; default: everybody the provider lets through |
+| `AUTH__OIDC__SCOPES` | optional, default `openid,profile,email` |
+| `AUTH__OIDC__SESSION_HOURS` | optional, default `12` |
+
+The redirect uri to register at the provider is `<public url>/admin/login/callback`.
+It is an authorization code flow with PKCE (`S256`), the client authenticates at the token endpoint with `client_secret_basic`.
+The session lives in a signed cookie, so nothing is stored on the server; changing the client secret signs everybody out.
+
+A matching client for Authelia (the entry under `identity_providers.oidc.clients`):
+
+``` yaml
+- client_id: stansted
+  client_name: stansted
+  client_secret: '<digest of the client secret>'
+  public: false
+  authorization_policy: two_factor
+  require_pkce: true
+  pkce_challenge_method: S256
+  redirect_uris:
+    - https://l.example.org/admin/login/callback
+  scopes: [openid, profile, email]
+  response_types: [code]
+  grant_types: [authorization_code]
+  token_endpoint_auth_method: client_secret_basic
+  consent_mode: pre-configured
+  pre_configured_consent_duration: 1y
+```
 
 ## building
 ``` shell

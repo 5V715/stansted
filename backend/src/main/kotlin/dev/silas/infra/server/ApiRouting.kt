@@ -12,8 +12,6 @@ import dev.silas.util.RandomAlphaNumeric
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
-import io.ktor.server.auth.AuthenticationStrategy
-import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -33,14 +31,7 @@ private val sensitiveHeaders =
 context(config: Config)
 fun Application.configureApiRouting() {
     routing {
-        authenticate(
-            AUTHENTICATION_CONFIG_NAME,
-            strategy =
-                when (config.auth.isEnabled()) {
-                    true -> AuthenticationStrategy.Required
-                    else -> AuthenticationStrategy.Optional
-                },
-        ) {
+        administrative {
             post("/") {
                 val request = call.receive<CreateLinkRequest>()
                 when (val problem = request.validate()) {

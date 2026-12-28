@@ -5,6 +5,7 @@ import dev.silas.LinksApi
 import dev.silas.model.ApiError
 import dev.silas.model.Link
 import dev.silas.model.NewLink
+import dev.silas.model.SessionInfo
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -27,9 +28,11 @@ class LinksApiImpl(
                 setBody(newLink)
             }.bodyOrThrow()
 
+    override suspend fun session(): SessionInfo = httpClient.get("/admin/session").bodyOrThrow()
+
     private suspend inline fun <reified T> HttpResponse.bodyOrThrow(): T =
         when {
             status.isSuccess() -> body()
-            else -> throw ApiException(runCatching { body<ApiError>().message }.getOrDefault("request failed: $status"))
+            else -> throw ApiException(status.value, runCatching { body<ApiError>().message }.getOrDefault("request failed: $status"))
         }
 }

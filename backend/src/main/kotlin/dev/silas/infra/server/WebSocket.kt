@@ -3,6 +3,7 @@ package dev.silas.infra.server
 import dev.silas.Config
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
@@ -20,10 +21,14 @@ fun Application.configureWebSockets() {
 
     routing {
         // pushes the (identifier only) change notifications of the database to the admin console
-        webSocket("/update") {
-            config.eventNotification.collect {
-                send(Frame.Text(it))
+        val updates: Route.() -> Unit = {
+            webSocket("/update") {
+                config.eventNotification.collect {
+                    send(Frame.Text(it))
+                }
             }
         }
+        // browsers send the session cookie with the handshake, but not basic auth credentials
+        if (config.auth.isOidcEnabled()) administrative(updates) else updates()
     }
 }
