@@ -35,7 +35,8 @@ fun CreateLinkView(
         modifier = Modifier.padding(24.dp).widthIn(max = 640.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("New link", style = MaterialTheme.typography.headlineMedium)
+        // on a phone the title bar of the screen already says it
+        if (!LocalNarrowLayout.current) Text("New link", style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(
             value = fullUrl,
             onValueChange = { fullUrl = it },

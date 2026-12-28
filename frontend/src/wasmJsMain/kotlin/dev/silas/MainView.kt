@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import dev.silas.view.EmptyState
 import dev.silas.view.LinkDetailsView
 import dev.silas.view.LinkList
 import dev.silas.view.LoadingScreen
+import dev.silas.view.LocalNarrowLayout
 import dev.silas.view.PhoneLinkDetails
 import dev.silas.view.PhoneLinkList
 import dev.silas.view.PhoneTopBar
@@ -175,7 +177,9 @@ fun MainView(dependencies: Dependencies) {
                 DetailElement.CreateElement -> {
                     Column(Modifier.fillMaxSize()) {
                         PhoneTopBar(title = "New link", onBack = closeScreen)
-                        details()
+                        CompositionLocalProvider(LocalNarrowLayout provides true) {
+                            details()
+                        }
                     }
                 }
             }
