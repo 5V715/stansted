@@ -23,3 +23,10 @@ jobs:
           ./gradlew jib -Pversion=${{ steps.get-version.outputs.version }} \
           -Djib.to.auth.username=${{ github.actor }} \
           -Djib.to.auth.password=${{ secrets.REPO_TOKEN }}
+      # the same image plus the geolocation databases, tagged <version>-geo and latest-geo
+      - name: 'run jib with geolocation databases'
+        shell: bash
+        run: |
+          ./gradlew jib -Pgeo -Pversion=${{ steps.get-version.outputs.version }} \
+          -Djib.to.auth.username=${{ github.actor }} \
+          -Djib.to.auth.password=${{ secrets.REPO_TOKEN }}

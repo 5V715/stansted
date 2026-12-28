@@ -162,11 +162,14 @@ val prepareOtelAgent =
         rename { "opentelemetry-javaagent.jar" }
     }
 
-// the DB-IP Lite geolocation databases (CC BY 4.0) are put into the image, they are published once a month
+// -Pgeo builds the image variant that carries the geolocation databases, tagged with a "-geo" suffix
+val withGeoDatabases = providers.gradleProperty("geo").map { it != "false" }.getOrElse(false)
+
+// the DB-IP Lite geolocation databases (CC BY 4.0) are published once a month, they add about 135 MB to the image
 val downloadGeoDatabases =
     tasks.register("downloadGeoDatabases") {
         val months = YearMonth.now().let { listOf(it, it.minusMonths(1)) }.map(YearMonth::toString)
-        val target = layout.buildDirectory.dir("container/geo")
+        val target = layout.buildDirectory.dir("geo")
         val databases = mapOf("dbip-city-lite" to "city.mmdb", "dbip-asn-lite" to "asn.mmdb")
         inputs.property("month", months.first())
         outputs.dir(target)
@@ -189,7 +192,8 @@ val downloadGeoDatabases =
     }
 
 tasks.matching { it.name.startsWith("jib") }.configureEach {
-    dependsOn(prepareOtelAgent, downloadGeoDatabases)
+    dependsOn(prepareOtelAgent)
+    if (withGeoDatabases) dependsOn(downloadGeoDatabases)
 }
 
 tasks.test {
@@ -224,10 +228,11 @@ jib {
     }
     to {
         image = "ghcr.io/5v715/stansted"
+        val suffix = if (withGeoDatabases) "-geo" else ""
         tags =
             when (val versionString = version.toString()) {
-                "unspecified" -> setOf("latest")
-                else -> setOf("latest", versionString)
+                "unspecified" -> setOf("latest$suffix")
+                else -> setOf("latest$suffix", "$versionString$suffix")
             }
     }
     extraDirectories {
@@ -235,6 +240,12 @@ jib {
             path {
                 setFrom(layout.buildDirectory.dir("container"))
                 into = "/data"
+            }
+            if (withGeoDatabases) {
+                path {
+                    setFrom(layout.buildDirectory.dir("geo"))
+                    into = "/data/geo"
+                }
             }
         }
     }
