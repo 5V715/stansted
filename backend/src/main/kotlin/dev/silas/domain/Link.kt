@@ -8,10 +8,10 @@ data class Link(
     val shortUrl: String,
     val fullUrl: String,
     val createdAt: OffsetDateTime,
-    val hits: List<Hit>
+    val hits: List<Hit>,
 )
 
 data class Hit(
     val data: Map<String, List<String>>,
-    val createdAt: OffsetDateTime
+    val createdAt: OffsetDateTime,
 )
