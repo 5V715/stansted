@@ -8,6 +8,11 @@ The service is fully non-blocking all the way down to the database (r2dbc) and j
 ## Frontend
 The admin web frontend is written with Compose Multiplatform and compiled to WebAssembly (Kotlin/Wasm).
 
+The detail page of a link shows its properties, a summary of who followed it (browsers, operating systems, devices, referrers, languages) and every hit with the request headers it arrived with. It updates live while it is open.
+
+![link details](docs/detail-view.png)
+![hits with their request headers](docs/detail-view-hits.png)
+
 ## testing locally
 ``` shell
 ./gradlew :backend:test --tests "dev.silas.AppTest.can start"

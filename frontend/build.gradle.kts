@@ -20,16 +20,24 @@ kotlin {
             commonWebpackConfig {
                 outputFileName = "frontend.js"
             }
+            testTask {
+                useKarma {
+                    useChromeHeadless()
+                }
+            }
         }
         binaries.executable()
     }
 
     sourceSets {
+        wasmJsTest.dependencies {
+            implementation(kotlin("test"))
+        }
         wasmJsMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.ui)
             implementation(libs.compose.foundation)
-            implementation(libs.compose.material)
+            implementation(libs.compose.material3)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(project.dependencies.platform(libs.ktor.bom))
