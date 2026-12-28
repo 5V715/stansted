@@ -2,73 +2,85 @@ package dev.silas.infra.server
 
 import dev.silas.Config
 import dev.silas.api.CreateLinkRequest
+import dev.silas.api.ErrorResponse
 import dev.silas.api.toResponse
+import dev.silas.api.validate
 import dev.silas.domain.Link
 import dev.silas.infra.database.LinkRepository
+import dev.silas.infra.database.LinkRepository.ShortUrlTakenException
 import dev.silas.util.RandomAlphaNumeric
-import io.ktor.http.HttpHeaders.Location
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.HttpStatusCode.Companion.TemporaryRedirect
 import io.ktor.server.application.Application
-import io.ktor.server.auth.AuthenticationStrategy
-import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
-import io.r2dbc.spi.R2dbcDataIntegrityViolationException
+import io.ktor.server.util.getOrFail
+import io.ktor.util.toMap
 
-context(Config)
+/** How often a randomly generated short url is re-rolled when it collides with an existing one. */
+private const val RANDOM_SHORT_URL_ATTEMPTS = 5
+
+/** Request headers that are never stored with a hit, as they carry the visitor's credentials. */
+private val sensitiveHeaders =
+    setOf(HttpHeaders.Authorization, HttpHeaders.ProxyAuthorization, HttpHeaders.Cookie).map { it.lowercase() }
+
+context(config: Config)
 fun Application.configureApiRouting() {
     routing {
-        authenticate(
-            AUTHENTICATION_CONFIG_NAME,
-            strategy = when (auth.isEnabled()) {
-                true -> AuthenticationStrategy.Required
-                else -> AuthenticationStrategy.Optional
-            }
-        ) {
+        administrative {
             post("/") {
                 val request = call.receive<CreateLinkRequest>()
-                val shortUrl = when (request.shortUrl) {
-                    is String -> request.shortUrl
-                    else -> RandomAlphaNumeric(shortLinkLength)
-                }
-                runCatching {
-                    linkRepository.insert(LinkRepository.NewLink(shortUrl = shortUrl, fullUrl = request.fullUrl))
-                }.onFailure {
-                    when (it) {
-                        is R2dbcDataIntegrityViolationException -> call.respond(HttpStatusCode.Conflict)
-                        else -> call.respond(HttpStatusCode.BadRequest)
+                when (val problem = request.validate()) {
+                    null -> {
+                        when (val link = createLink(request)) {
+                            null -> call.respond(HttpStatusCode.Conflict, ErrorResponse("short url is already taken"))
+                            else -> call.respond(HttpStatusCode.Accepted, link.toResponse())
+                        }
                     }
-                    call.respond(HttpStatusCode.BadRequest)
-                }.onSuccess {
-                    call.respond(HttpStatusCode.Accepted, it!!.toResponse())
+
+                    else -> {
+                        call.respond(HttpStatusCode.BadRequest, ErrorResponse(problem))
+                    }
                 }
             }
             get("/") {
-                call.respond(linkRepository.getAll().map { it.toResponse() })
+                call.respond(config.linkRepository.getAll().map { it.toResponse() })
             }
         }
         get("/{shortUrl}") {
-            val requestHeaders: Map<String, List<String>> =
-                call.request.headers.entries().fold(mapOf()) { acc, (key, value) ->
-                    acc + (key to value)
-                }
-            when (val param = call.parameters["shortUrl"]) {
-                is String -> when (val link = linkRepository.findAndHit(param, requestHeaders)) {
-                    is Link -> with(call.response) {
-                        status(TemporaryRedirect)
-                        header(Location, link.fullUrl)
-                    }
-
-                    else -> call.respond(HttpStatusCode.NotFound)
+            val headers =
+                call.request.headers
+                    .toMap()
+                    .filterKeys { it.lowercase() !in sensitiveHeaders }
+            when (val target = config.linkRepository.findAndHit(call.parameters.getOrFail("shortUrl"), headers)) {
+                null -> {
+                    call.respond(HttpStatusCode.NotFound)
                 }
 
-                else -> call.respond(HttpStatusCode.NotFound)
+                else -> {
+                    call.response.header(HttpHeaders.Location, target)
+                    call.respond(HttpStatusCode.TemporaryRedirect)
+                }
             }
         }
     }
+}
+
+/** Creates the requested link, or returns `null` if its short url is taken. */
+context(config: Config)
+private suspend fun createLink(request: CreateLinkRequest): Link? {
+    val requested = request.shortUrl
+    repeat(if (requested == null) RANDOM_SHORT_URL_ATTEMPTS else 1) {
+        val shortUrl = requested ?: RandomAlphaNumeric(config.shortLinkLength)
+        try {
+            return config.linkRepository.insert(LinkRepository.NewLink(shortUrl = shortUrl, fullUrl = request.fullUrl))
+        } catch (_: ShortUrlTakenException) {
+            // custom short url: conflict, generated one: roll again
+        }
+    }
+    return null
 }

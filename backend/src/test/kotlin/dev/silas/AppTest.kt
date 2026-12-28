@@ -7,9 +7,7 @@ import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable
 import kotlin.test.Test
 
 class AppTest {
-
     companion object {
-
         private lateinit var postgres: EmbeddedPostgres
 
         @BeforeAll
@@ -32,7 +30,7 @@ class AppTest {
     @DisabledIfEnvironmentVariable(
         named = "CI",
         matches = "true",
-        disabledReason = "Runs only when executed manually, not in CI"
+        disabledReason = "Runs only when executed manually, not in CI",
     )
     fun `can start`() {
         App.main(args = arrayOf())

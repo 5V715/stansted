@@ -8,14 +8,14 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 
-context(Config)
+context(config: Config)
 fun Application.configureMonitoring() {
     install(MicrometerMetrics) {
-        registry = appMicrometerRegistry
+        registry = config.appMicrometerRegistry
     }
     routing {
         get("/metrics") {
-            call.respond(appMicrometerRegistry.scrape())
+            call.respond(config.appMicrometerRegistry.scrape())
         }
     }
 }
